@@ -1,5 +1,7 @@
 const ADMIN_PIN = '2569';
 const DEFAULT_DISCORD_CLIENT_ID = '';
+const DEFAULT_ROLE_SYNC_ENDPOINT = ''; // ใส่ URL Cloudflare Worker เช่น 'https://smid-members.xxx.workers.dev'
+
 const STORAGE_KEYS = {
   db: 'looney_school_db_v3',
   media: 'looney_school_media_v1',
@@ -24,7 +26,7 @@ const DEFAULT_DB = {
     webhookUrl: '',
     chatWebhookUrl: '',
     webhookEnabled: false,
-    roleSyncEndpoint: '',
+    roleSyncEndpoint: DEFAULT_ROLE_SYNC_ENDPOINT,
     roleSyncSecret: '',
     adminIds: []
   },
@@ -105,7 +107,11 @@ function loadDb() {
         queueCapacity: Number(parsed.settings?.queueCapacity) > 0 ? Number(parsed.settings.queueCapacity) : 20,
         stats: { ...structuredClone(DEFAULT_DB.settings.stats), ...(parsed.settings?.stats || {}) }
       },
-      discord: { ...structuredClone(DEFAULT_DB.discord), ...(parsed.discord || {}) }
+      discord: {
+        ...structuredClone(DEFAULT_DB.discord),
+        ...(parsed.discord || {}),
+        roleSyncEndpoint: (parsed.discord?.roleSyncEndpoint || DEFAULT_ROLE_SYNC_ENDPOINT || '').trim()
+      }
     };
   } catch {
     return structuredClone(DEFAULT_DB);
@@ -134,6 +140,7 @@ function resetSystemToDefault() {
   syncAdminUI();
   applyDiscordUser(null);
   saveDb();
+  callBotEndpoint({ action: 'reset_members' }).catch(() => {});
   showToast('ล้างข้อมูลทั้งหมดกลับเป็นค่าเริ่มต้นแล้ว');
 }
 
@@ -149,6 +156,7 @@ function normalizeDiscordClientId(rawValue) {
 function getDiscordConfig() {
   const merged = { ...structuredClone(DEFAULT_DB.discord), ...(db.discord || {}) };
   merged.clientId = normalizeDiscordClientId(merged.clientId) || normalizeDiscordClientId(DEFAULT_DISCORD_CLIENT_ID) || '';
+  merged.roleSyncEndpoint = (merged.roleSyncEndpoint || DEFAULT_ROLE_SYNC_ENDPOINT || '').trim();
   return merged;
 }
 
@@ -165,47 +173,54 @@ function hasConfirmedSubmission(userId) {
 
 function getDisplayMemberCount() {
   const stats = db.settings.stats || {};
+  const cfg = getDiscordConfig();
+  const hasRemote = Boolean((cfg.roleSyncEndpoint || '').trim());
   const localCount = Array.isArray(db.members) ? db.members.length : 0;
-  const manualRaw = String(stats.members ?? '').trim();
-  const manualNum = Number(manualRaw.replace(/[^\d.-]/g, ''));
 
-  if (localCount > 0) {
-    if (!Number.isNaN(manualNum) && manualNum > localCount && stats.membersSource === 'remote') {
-      return String(manualNum);
-    }
-    return String(localCount);
+  if (hasRemote && stats.membersSource === 'remote') {
+    const remoteNum = Number(String(stats.members ?? localCount).replace(/[^\d.-]/g, ''));
+    return String(Number.isNaN(remoteNum) ? localCount : Math.max(remoteNum, localCount));
   }
-  return Number.isNaN(manualNum) ? '0' : String(manualNum);
+  return String(localCount);
 }
 
-function mergeRemoteMembers(remoteMembers, totalMembers) {
-  let changed = false;
+function mergeRemoteMembers(remoteMembers, totalMembers, { replaceList = false } = {}) {
   if (Array.isArray(remoteMembers)) {
-    const byId = new Map((db.members || []).map((m) => [String(m.id), m]));
-    for (const remote of remoteMembers) {
-      if (!remote?.id) continue;
-      const id = String(remote.id);
-      const prev = byId.get(id) || {};
-      byId.set(id, {
-        ...prev,
-        ...remote,
-        id,
-        username: remote.username || remote.global_name || prev.username || `User ${id}`
-      });
-      changed = true;
+    if (replaceList) {
+      db.members = remoteMembers
+        .filter((m) => m && m.id)
+        .map((m) => ({
+          id: String(m.id),
+          username: m.username || m.global_name || `User ${m.id}`,
+          avatar: m.avatar || '',
+          roleId: m.roleId || '',
+          joinedAt: m.joinedAt || '',
+          lastLoginAt: m.lastLoginAt || ''
+        }));
+    } else {
+      const byId = new Map((db.members || []).map((m) => [String(m.id), m]));
+      for (const remote of remoteMembers) {
+        if (!remote?.id) continue;
+        const id = String(remote.id);
+        const prev = byId.get(id) || {};
+        byId.set(id, {
+          ...prev,
+          ...remote,
+          id,
+          username: remote.username || remote.global_name || prev.username || `User ${id}`
+        });
+      }
+      db.members = Array.from(byId.values());
     }
-    db.members = Array.from(byId.values());
   }
 
-  if (totalMembers !== undefined && totalMembers !== null && totalMembers !== '') {
-    db.settings.stats.members = String(totalMembers);
-    db.settings.stats.membersSource = 'remote';
-    changed = true;
-  } else if (changed) {
-    db.settings.stats.members = String(db.members.length);
-  }
+  const countToSave = totalMembers !== undefined && totalMembers !== null && totalMembers !== ''
+    ? String(totalMembers)
+    : String(db.members.length);
 
-  if (changed) localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
+  db.settings.stats.members = countToSave;
+  db.settings.stats.membersSource = 'remote';
+  localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
 }
 
 async function syncRemoteMembers({ forceAdminRender = false, notifyError = false } = {}) {
@@ -227,12 +242,12 @@ async function syncRemoteMembers({ forceAdminRender = false, notifyError = false
     const data = await res.json();
     if (!data?.ok) return;
 
-    mergeRemoteMembers(data.members, data.totalMembers ?? data.membersCount);
+    mergeRemoteMembers(data.members, data.totalMembers ?? data.membersCount, { replaceList: true });
     renderStatsCards({ animate: false });
     if (isAdmin() || forceAdminRender) renderAdminMembers();
     syncProfilePopover(currentDiscordUser);
   } catch {
-    if (notifyError) showToast('เชื่อมต่อ Endpoint สมาชิกไม่ได้');
+    if (notifyError) showToast('เชื่อมต่อ Worker ไม่ได้ (ตรวจ URL / CORS)');
   }
 }
 
@@ -266,7 +281,7 @@ function upsertMemberRecord(user) {
   callBotEndpoint({ action: 'member_login', userId: id, username: displayName, avatar: user.avatar || '' })
     .then((res) => {
       if (!res?.ok || !res.data) return;
-      mergeRemoteMembers(res.data.members, res.data.totalMembers ?? res.data.membersCount);
+      mergeRemoteMembers(res.data.members, res.data.totalMembers ?? res.data.membersCount, { replaceList: true });
       renderStatsCards({ animate: false });
       if (isAdmin()) renderAdminMembers();
     })
@@ -933,7 +948,11 @@ window.assignMemberRole = async (memberId, roleId) => {
   if (!member) return;
   member.roleId = roleId;
   saveDb();
-  await callBotEndpoint({ action: 'set_role', userId: String(memberId), roleId: String(roleId || '') });
+  const res = await callBotEndpoint({ action: 'set_role', userId: String(memberId), roleId: String(roleId || '') });
+  if (res?.ok && res.data) {
+    mergeRemoteMembers(res.data.members, res.data.totalMembers ?? res.data.membersCount, { replaceList: true });
+    renderAll();
+  }
   showToast(roleId ? 'อัปเดตยศในเว็บแล้ว' : 'ถอดยศในเว็บแล้ว');
   applyDiscordUser(currentDiscordUser);
 };
@@ -1116,4 +1135,7 @@ window.addEventListener('load', async () => {
   await syncDiscordWidgetStats({ animate: false });
 });
 window.addEventListener('resize', () => moveIndicator(document.querySelector('.nav-item.active')));
-setInterval(() => syncDiscordWidgetStats({ animate: false }), 60000);
+setInterval(() => {
+  syncDiscordWidgetStats({ animate: false });
+  syncRemoteMembers();
+}, 15000);
