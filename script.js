@@ -28,7 +28,7 @@ const DEFAULT_DB = {
     adminIds: []
   },
   roles: [],
-  members: [], // เฉพาะคนที่สมัครสมาชิกสำเร็จ เริ่มต้น 0
+  members: [],
   announcements: [],
   submissions: [],
   chats: {},
@@ -150,7 +150,6 @@ function hasConfirmedSubmission(userId) {
   );
 }
 
-// เริ่มต้น 0 ถ้ายังไม่มีคนสมัครสมาชิก และนับตามจำนวนสมาชิกที่สมัครจริง
 function getDisplayMemberCount() {
   return String(Array.isArray(db.members) ? db.members.length : 0);
 }
@@ -324,33 +323,51 @@ document.getElementById('logoutAdminBtn').addEventListener('click', () => {
   showToast('ออกจากโหมดแอดมินแล้ว');
 });
 
-/* ==================== Member Auth Modal (Login / Register) ==================== */
+/* ==================== Member Auth Modal (Snow Theme) ==================== */
 const memberAuthModal = document.getElementById('memberAuthModal');
 const authTabLoginBtn = document.getElementById('authTabLoginBtn');
 const authTabRegisterBtn = document.getElementById('authTabRegisterBtn');
 const memberLoginForm = document.getElementById('memberLoginForm');
 const memberRegisterForm = document.getElementById('memberRegisterForm');
+const snowAuthTitle = document.getElementById('snowAuthTitle');
+
+function initSnowAuthParticles() {
+  const layer = document.getElementById('snowAuthLayer');
+  if (!layer || layer.dataset.ready === '1') return;
+  layer.dataset.ready = '1';
+
+  const count = 28;
+  for (let i = 0; i < count; i++) {
+    const flake = document.createElement('span');
+    const size = (Math.random() * 4.2 + 2.2).toFixed(1);
+    flake.className = 'snow-flake';
+    flake.style.width = `${size}px`;
+    flake.style.height = `${size}px`;
+    flake.style.left = `${(Math.random() * 100).toFixed(1)}%`;
+    flake.style.setProperty('--dur', `${(Math.random() * 4.5 + 4.5).toFixed(2)}s`);
+    flake.style.setProperty('--delay', `${(-Math.random() * 6).toFixed(2)}s`);
+    flake.style.setProperty('--drift', `${((Math.random() - 0.5) * 76).toFixed(0)}px`);
+    flake.style.setProperty('--op', `${(Math.random() * 0.55 + 0.35).toFixed(2)}`);
+    layer.appendChild(flake);
+  }
+}
 
 function openMemberAuthModal(mode = 'login') {
+  initSnowAuthParticles();
   memberAuthModal?.classList.remove('hidden');
   const isLogin = mode === 'login';
+  if (snowAuthTitle) snowAuthTitle.textContent = isLogin ? 'เข้าสู่ระบบสมาชิก' : 'สมัครสมาชิกใหม่';
   memberLoginForm?.classList.toggle('hidden', !isLogin);
   memberRegisterForm?.classList.toggle('hidden', isLogin);
-  authTabLoginBtn?.classList.toggle('btn-primary', isLogin);
-  authTabLoginBtn?.classList.toggle('btn-secondary', !isLogin);
-  authTabRegisterBtn?.classList.toggle('btn-primary', !isLogin);
-  authTabRegisterBtn?.classList.toggle('btn-secondary', isLogin);
+  authTabLoginBtn?.classList.toggle('is-active', isLogin);
+  authTabRegisterBtn?.classList.toggle('is-active', !isLogin);
 }
 
 function closeMemberAuthModal() {
   memberAuthModal?.classList.add('hidden');
 }
 
-discordLoginBtn?.addEventListener('click', (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  openMemberAuthModal('login');
-});
+discordLoginBtn?.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openMemberAuthModal('login'); });
 authTabLoginBtn?.addEventListener('click', () => openMemberAuthModal('login'));
 authTabRegisterBtn?.addEventListener('click', () => openMemberAuthModal('register'));
 document.getElementById('closeMemberAuthBtn')?.addEventListener('click', closeMemberAuthModal);
@@ -365,33 +382,13 @@ memberRegisterForm?.addEventListener('submit', async (e) => {
   const password = document.getElementById('regPassword').value;
   const confirmPassword = document.getElementById('regConfirmPassword').value;
 
-  if (!discordName || !gameName || !email || !password) {
-    showToast('กรุณากรอกข้อมูลให้ครบ');
-    return;
-  }
-  if (password !== confirmPassword) {
-    showToast('รหัสผ่านยืนยันไม่ตรงกัน');
-    return;
-  }
+  if (!discordName || !gameName || !email || !password) { showToast('กรุณากรอกข้อมูลให้ครบ'); return; }
+  if (password !== confirmPassword) { showToast('รหัสผ่านยืนยันไม่ตรงกัน'); return; }
 
-  const exists = (db.members || []).some(
-    (m) => String(m.discordName || '').toLowerCase() === discordName.toLowerCase()
-  );
-  if (exists) {
-    showToast('ชื่อในดิสนี้ถูกสมัครสมาชิกแล้ว');
-    return;
-  }
+  const exists = (db.members || []).some((m) => String(m.discordName || '').toLowerCase() === discordName.toLowerCase());
+  if (exists) { showToast('ชื่อในดิสนี้ถูกสมัครสมาชิกแล้ว'); return; }
 
-  const newMember = {
-    id: `m_${Date.now()}`,
-    discordName,
-    gameName,
-    email,
-    password,
-    roleId: '',
-    createdAt: new Date().toISOString()
-  };
-
+  const newMember = { id: `m_${Date.now()}`, discordName, gameName, email, password, roleId: '', createdAt: new Date().toISOString() };
   db.members.unshift(newMember);
   saveDb();
 
@@ -418,10 +415,7 @@ memberLoginForm?.addEventListener('submit', (e) => {
   const found = (db.members || []).find(
     (m) => String(m.discordName || '').toLowerCase() === discordName.toLowerCase() && m.password === password
   );
-  if (!found) {
-    showToast('ชื่อในดิสหรือรหัสผ่านไม่ถูกต้อง');
-    return;
-  }
+  if (!found) { showToast('ชื่อในดิสหรือรหัสผ่านไม่ถูกต้อง'); return; }
 
   currentMember = { id: found.id, discordName: found.discordName, gameName: found.gameName, email: found.email };
   localStorage.setItem(STORAGE_KEYS.currentMember, JSON.stringify(currentMember));
@@ -435,27 +429,16 @@ memberLoginForm?.addEventListener('submit', (e) => {
 function applyCurrentMember(memberSession) {
   currentMember = memberSession;
   const isLoggedIn = Boolean(memberSession?.id);
-  if (discordLoginBtn) {
-    discordLoginBtn.textContent = 'เข้าสู่ระบบ / สมัครสมาชิก';
-    discordLoginBtn.classList.toggle('hidden', isLoggedIn);
-  }
-  if (discordUserName) {
-    discordUserName.classList.toggle('hidden', !isLoggedIn);
-    discordUserName.textContent = isLoggedIn ? memberSession.discordName : '';
-  }
+  if (discordLoginBtn) { discordLoginBtn.textContent = 'เข้าสู่ระบบ / สมัครสมาชิก'; discordLoginBtn.classList.toggle('hidden', isLoggedIn); }
+  if (discordUserName) { discordUserName.classList.toggle('hidden', !isLoggedIn); discordUserName.textContent = isLoggedIn ? memberSession.discordName : ''; }
   if (userRoleBadge) {
     const dbMember = isLoggedIn ? (db.members || []).find((m) => String(m.id) === String(memberSession.id)) : null;
     const role = dbMember?.roleId ? getRoleById(dbMember.roleId) : null;
-    if (role) {
-      userRoleBadge.textContent = role.name;
-      userRoleBadge.style.borderColor = role.color || '#f43f5e';
-      userRoleBadge.style.color = role.color || '#fef08a';
-      userRoleBadge.classList.remove('hidden');
-    } else userRoleBadge.classList.add('hidden');
+    if (role) { userRoleBadge.textContent = role.name; userRoleBadge.style.borderColor = role.color || '#f43f5e'; userRoleBadge.style.color = role.color || '#fef08a'; userRoleBadge.classList.remove('hidden'); }
+    else userRoleBadge.classList.add('hidden');
   }
   const rfDiscord = document.getElementById('rfDiscord');
   if (isLoggedIn && rfDiscord && !rfDiscord.value) rfDiscord.value = memberSession.discordName;
-
   syncProfilePopover(memberSession);
   renderRoleFormGate();
   renderMemberChat();
@@ -881,10 +864,7 @@ window.adminChangeMemberPassword = async (memberId) => {
   if (!isAdmin()) return;
   const input = document.getElementById(`new-pass-${memberId}`);
   const nextPass = (input?.value || '').trim();
-  if (!nextPass) {
-    showToast('กรุณากรอกรหัสผ่านใหม่');
-    return;
-  }
+  if (!nextPass) { showToast('กรุณากรอกรหัสผ่านใหม่'); return; }
   const member = (db.members || []).find((m) => String(m.id) === String(memberId));
   if (!member) return;
   member.password = nextPass;
@@ -1070,7 +1050,6 @@ window.addEventListener('scroll', () => { if (!scrollProgress) return; const max
 document.querySelectorAll('.mobile-nav-btn').forEach((btn) => btn.addEventListener('click', () => switchTab(btn.dataset.mobileTab)));
 document.addEventListener('pointerdown', (e) => { const btn = e.target.closest('.btn'); if (!btn || btn.disabled) return; const rect = btn.getBoundingClientRect(); const size = Math.max(rect.width, rect.height); const wave = document.createElement('span'); wave.className = 'ripple-wave'; wave.style.width = wave.style.height = `${size}px`; wave.style.left = `${e.clientX - rect.left - size / 2}px`; wave.style.top = `${e.clientY - rect.top - size / 2}px`; btn.appendChild(wave); wave.addEventListener('animationend', () => wave.remove(), { once: true }); });
 
-/* ==================== Starfield & Christmas Snowfall ==================== */
 function initStarfield() {
   const canvas = document.getElementById('starfieldCanvas');
   if (!canvas) return;
@@ -1114,6 +1093,7 @@ function initSnowfall() {
 window.addEventListener('load', async () => {
   initStarfield();
   initSnowfall();
+  initSnowAuthParticles();
   const savedMedia = JSON.parse(localStorage.getItem(STORAGE_KEYS.media) || '{}');
   applyMedia({ ...DEFAULT_MEDIA, ...savedMedia });
   renderAll();
