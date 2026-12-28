@@ -1,6 +1,6 @@
 const ADMIN_PIN = '2569';
-const DEFAULT_DISCORD_CLIENT_ID = '';
-const DEFAULT_ROLE_SYNC_ENDPOINT = ''; // ใส่ URL Cloudflare Worker เช่น 'https://smid-members.xxx.workers.dev'
+const DEFAULT_DISCORD_CLIENT_ID = '1587020247590764566';
+const DEFAULT_ROLE_SYNC_ENDPOINT = 'https://canary.discord.com/api/webhooks/1587133208636563631/JHvTe20gU-HOJnJyM0lptOKdcOjM7w16vuhk_mkHgcr0Y25sfjCUfZ9d3kiRbilwC-tm'; // ใส่ URL Cloudflare Worker เช่น 'https://smid-members.xxx.workers.dev'
 
 const STORAGE_KEYS = {
   db: 'looney_school_db_v3',
