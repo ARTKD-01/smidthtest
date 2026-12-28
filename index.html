@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SMID TH • Christmas Edition</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600;800&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="theme-christmas">
+  <div id="scrollProgress" class="scroll-progress" aria-hidden="true"></div>
+  <canvas id="starfieldCanvas" class="starfield-canvas" aria-hidden="true"></canvas>
+  <canvas id="snowCanvas" class="snow-canvas" aria-hidden="true"></canvas>
+
+  <!-- สายไฟคริสต์มาสกระพริบด้านบน -->
+  <div class="holiday-lights" aria-hidden="true">
+    <span></span><span></span><span></span><span></span><span></span><span></span>
+    <span></span><span></span><span></span><span></span><span></span><span></span>
+    <span></span><span></span><span></span><span></span><span></span><span></span>
+  </div>
+
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="aurora-ribbon"></div>
+    <div class="glow-orb orb-1"></div>
+    <div class="glow-orb orb-2"></div>
+    <div class="glow-orb orb-3"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- ==================== แถบเมนูด้านบน ==================== -->
+  <header class="navbar-wrapper">
+    <nav class="navbar">
+      <div class="nav-left">
+        <a href="#" class="brand" data-tab-jump="home">
+          <div class="logo-wrap">
+            <span class="santa-hat" aria-hidden="true">🎅</span>
+            <img id="navLogoImg" src="https://cdn.discordapp.com/attachments/1559988189861773377/1577762534637969619/image0.jpg?ex=6b335b9d&is=6b320a1d&hm=2ace88c1a59be8d4d70d43a9180059ac4b636cf3a03d1d78a850003a93894351&" alt="Looney School Logo" class="nav-logo-img" onerror="this.style.display='none'">
+          </div>
+          <span id="brandNameText" class="brand-name">SMID TH</span>
+        </a>
+
+        <div class="nav-links" id="navLinks">
+          <div class="active-indicator" id="activeIndicator"></div>
+          <a href="#" class="nav-item active" data-tab="home">หน้าแรก</a>
+          <a href="#" class="nav-item" data-tab="roleform">รับยศ</a>
+          <a href="#" class="nav-item" data-tab="announcements">ประกาศ</a>
+          <a href="#" class="nav-item admin-nav hidden" data-tab="admin">หลังบ้าน <span id="adminChatBadge" class="pill-count hidden">0</span></a>
+        </div>
+      </div>
+
+      <div class="nav-right">
+        <button id="discordLoginBtn" class="btn btn-primary btn-sm" type="button">เข้าสู่ระบบ Discord</button>
+        <span id="discordUserName" class="discord-username hidden"></span>
+        <span id="userRoleBadge" class="role-chip hidden"></span>
+        <button id="adminAuthBtn" class="admin-key-btn" type="button" title="เข้าสู่ระบบแอดมิน">
+          <span class="key-dot"></span>
+          <span>ADMIN</span>
+        </button>
+
+        <div class="profile-menu-wrap" id="profileMenuWrap">
+          <button id="profileMenuBtn" class="avatar-link" type="button" title="เมนูโปรไฟล์" aria-expanded="false" aria-controls="profilePopover">
+            <img id="avatarImg" src="https://cdn.discordapp.com/attachments/1559988189861773377/1577762534637969619/image0.jpg?ex=6b335b9d&is=6b320a1d&hm=2ace88c1a59be8d4d70d43a9180059ac4b636cf3a03d1d78a850003a93894351&" alt="Profile" class="avatar" onerror="this.src='https://placehold.co/80x80/1b1033/d8b4fe?text=U'">
+            <span class="status-dot"></span>
+          </button>
+
+          <div id="profilePopover" class="profile-popover hidden" role="menu">
+            <div class="profile-popover-header">
+              <strong id="popoverUserName">ผู้เยี่ยมชม</strong>
+              <span id="popoverUserMeta">ยังไม่ได้เข้าสู่ระบบ Discord</span>
+            </div>
+            <div class="profile-popover-divider"></div>
+            <button id="popoverLoginBtn" class="profile-menu-item" type="button" role="menuitem">เข้าสู่ระบบ Discord</button>
+            <button id="popoverChatBtn" class="profile-menu-item" type="button" role="menuitem">เปิดแชทแอดมิน</button>
+            <button id="popoverLogoutBtn" class="profile-menu-item danger hidden" type="button" role="menuitem">ออกจากระบบ Discord</button>
+          </div>
+        </div>
+      </div>
+    </nav>
+  </header>
+
+  <!-- ==================== พื้นที่เนื้อหาหลัก ==================== -->
+  <main class="container">
+
+    <!-- แท็บ 1: หน้าแรก -->
+    <section id="tab-home" class="tab-panel active">
+      <div class="hero-card glass-card holo-frame tilt-card">
+        <div class="frost-corner frost-tl" aria-hidden="true">❄</div>
+        <div class="frost-corner frost-tr" aria-hidden="true">🎄</div>
+        <div class="badge"><span class="pulse-dot"></span> <span id="heroBadgeText">เปิดรับสมัครนักเรียนรุ่นใหม่แล้ว</span></div>
+        <h1 class="hero-title">ยินดีต้อนรับสู่ <span id="heroTitleBrand" class="gradient-text">LOONEY SCHOOL</span></h1>
+        <p id="heroSubtitleText" class="hero-subtitle">คอมมูนิตี้และโรงเรียนสุดอบอุ่น บรรยากาศสบายตา ระบบครบครัน พร้อมกิจกรรมใหม่ ๆ ทุกสัปดาห์</p>
+
+        <div class="hero-actions">
+          <button class="btn btn-primary" type="button" data-tab-jump="roleform">🎁 กรอกแบบฟอร์มรับยศ →</button>
+          <button class="btn btn-secondary" type="button" id="copyIpBtn">❄️ คัดลอกลิงก์ / IP</button>
+        </div>
+      </div>
+
+      <div class="quick-strip">
+        <button class="quick-tile" type="button" data-tab-jump="roleform">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <span class="quick-icon">🎄</span>
+            <div><strong>กรอกฟอร์มรับยศ</strong><small id="homeQueueHint">กำลังโหลดคิว...</small></div>
+          </div>
+          <span>→</span>
+        </button>
+        <button class="quick-tile" type="button" id="openChatQuickTile">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <span class="quick-icon">🔔</span>
+            <div><strong>แชทส่วนตัวแอดมิน</strong><small>สอบถาม &amp; แจ้งปัญหาตรง</small></div>
+          </div>
+          <span>→</span>
+        </button>
+        <button class="quick-tile" type="button" data-tab-jump="announcements">
+          <div style="display:flex; align-items:center; gap:12px;">
+            <span class="quick-icon">❄️</span>
+            <div><strong>ประกาศโรงเรียน</strong><small>ข่าวสาร &amp; อัปเดต</small></div>
+          </div>
+          <span>→</span>
+        </button>
+      </div>
+
+      <div id="statsGrid" class="stats-grid"></div>
+    </section>
+
+    <!-- แท็บ 2: กรอกแบบฟอร์มรับยศ -->
+    <section id="tab-roleform" class="tab-panel">
+      <div class="section-header">
+        <h2>กรอกแบบฟอร์ม <span class="gradient-text">รับยศ</span></h2>
+        <p>ต้องเข้าสู่ระบบ Discord และอยู่ในเซิร์ฟเวอร์ Discord ของโรงเรียนก่อนจึงจะกรอกได้</p>
+      </div>
+
+      <div class="queue-banner glass-card">
+        <div><strong>สถานะคิวตรวจสอบ:</strong> <span id="queueRemainingText">เหลือคิว 0 คิว</span></div>
+        <div id="roleFormGateStatus" class="gate-status">กำลังตรวจสอบสถานะ...</div>
+      </div>
+
+      <form id="roleRequestForm" class="glass-card form-card holo-frame">
+        <div class="form-group"><label for="rfName">ชื่อในเกม / ชื่อเล่น</label><input type="text" id="rfName" placeholder="เช่น Loonies Boy" required></div>
+        <div class="form-group"><label for="rfDiscord">ชื่อ Discord</label><input type="text" id="rfDiscord" placeholder="เช่น looney_user" required></div>
+        <button id="submitRoleFormBtn" class="btn btn-primary" type="submit">ส่งแบบฟอร์มรับยศ 🎄</button>
+      </form>
+
+      <div class="section-header" style="margin-top:28px;"><h3>ประวัติแบบฟอร์มของฉัน</h3></div>
+      <div id="myRoleRequestsList" class="admin-list"></div>
+    </section>
+
+    <!-- แท็บ 3: ประกาศ -->
+    <section id="tab-announcements" class="tab-panel">
+      <div class="section-header"><h2>ประกาศ <span class="gradient-text">และอัปเดต</span></h2><p>ติดตามประกาศล่าสุดและกิจกรรมประจำสัปดาห์</p></div>
+      <div id="announcementsList" class="announcements-list"></div>
+    </section>
+
+    <!-- แท็บ 4: ระบบหลังบ้าน -->
+    <section id="tab-admin" class="tab-panel">
+      <div class="admin-topbar">
+        <div class="section-header" style="margin-bottom:0;">
+          <h2>ระบบหลังบ้าน <span class="gradient-text">Admin Studio</span></h2>
+          <p>จัดการข้อมูลทั้งหมดในเว็บ บันทึกลงฐานข้อมูลเบราว์เซอร์อัตโนมัติ</p>
+        </div>
+        <div class="admin-actions">
+          <button id="exportJsonBtn" class="btn btn-secondary btn-sm" type="button">⬇ Export JSON</button>
+          <label class="btn btn-secondary btn-sm file-label-btn">⬆ Import JSON<input type="file" id="importJsonInput" accept="application/json" hidden></label>
+          <button id="resetAllDataBtn" class="btn btn-danger btn-sm" type="button">↺ รีเซ็ตทั้งเว็บ</button>
+          <button id="logoutAdminBtn" class="btn btn-secondary btn-sm" type="button">ออกจากโหมดแอดมิน</button>
+        </div>
+      </div>
+
+      <div class="admin-subtabs" id="adminSubtabs">
+        <button class="subtab-btn active" data-subtab="general">ตั้งค่าหลัก &amp; รูป</button>
+        <button class="subtab-btn" data-subtab="discord">ตั้งค่า Discord</button>
+        <button class="subtab-btn" data-subtab="members">สมาชิก <span id="memberCountBadge" class="pill-count">0</span></button>
+        <button class="subtab-btn" data-subtab="roles">จัดการยศ</button>
+        <button class="subtab-btn" data-subtab="announcements">ประกาศ</button>
+        <button class="subtab-btn" data-subtab="submissions">ใบกรอกแบบฟอร์ม <span id="appCountBadge" class="pill-count">0</span></button>
+        <button class="subtab-btn" data-subtab="chats">แชทสมาชิก <span id="chatUnreadBadge" class="pill-count">0</span></button>
+      </div>
+
+      <div id="subtab-general" class="admin-panel active glass-card">
+        <form id="generalSettingsForm" class="admin-grid-form">
+          <div class="form-group"><label for="cfgBrandName">ชื่อแบรนด์</label><input type="text" id="cfgBrandName" required></div>
+          <div class="form-group"><label for="cfgInviteLink">ลิงก์เชิญ / IP เซิร์ฟเวอร์</label><input type="text" id="cfgInviteLink" required></div>
+          <div class="form-group"><label for="cfgBadge">ป้ายสถานะ Hero</label><input type="text" id="cfgBadge" required></div>
+          <div class="form-group"><label for="cfgSubtitle">คำอธิบาย Hero</label><input type="text" id="cfgSubtitle" required></div>
+          <div class="form-group"><label for="cfgStatMembers">สมาชิกทั้งหมด (สำรอง)</label><input type="text" id="cfgStatMembers" required></div>
+          <div class="form-group"><label for="cfgStatOnline">ออนไลน์ขณะนี้ (สำรอง)</label><input type="text" id="cfgStatOnline" required></div>
+          <div class="form-group full-span"><label for="cfgQueueCapacity">โควตาคิวรวมสูงสุด</label><input type="number" id="cfgQueueCapacity" min="1" required></div>
+          <div class="full-span"><button class="btn btn-primary" type="submit">บันทึกการตั้งค่า</button></div>
+        </form>
+        <hr class="admin-divider">
+        <h3 style="margin-bottom: 12px; color: var(--accent-bright);">สถิติเรียลไทม์จาก Discord Widget</h3>
+        <form id="discordWidgetForm" class="admin-inline-form admin-id-form" style="margin-bottom: 14px;">
+          <input type="text" id="cfgDiscordGuildId" placeholder="ใส่ Discord Server ID">
+          <button class="btn btn-primary btn-sm" type="submit">บันทึก &amp; ซิงก์ทันที</button>
+        </form>
+        <hr class="admin-divider">
+        <div class="admin-media-grid">
+          <div class="image-upload-group"><label for="bgUpload">รูปพื้นหลัง</label><input type="file" id="bgUpload" accept="image/*"></div>
+          <div class="image-upload-group"><label for="logoUpload">โลโก้</label><input type="file" id="logoUpload" accept="image/*"></div>
+          <div class="image-upload-group"><label for="avatarUpload">รูปโปรไฟล์</label><input type="file" id="avatarUpload" accept="image/*"></div>
+        </div>
+        <button id="resetImagesBtn" class="reset-btn" type="button" style="margin-top:14px;">รีเซ็ตรูปทั้งหมด</button>
+      </div>
+
+      <div id="subtab-discord" class="admin-panel glass-card">
+        <h3 style="margin-bottom: 12px; color: var(--accent-bright);">ตั้งค่าระบบ Discord Login, แจ้งเตือน &amp; ซิงก์ยศ</h3>
+        <form id="discordSettingsForm" class="admin-grid-form">
+          <div class="form-group"><label for="cfgDiscordClientId">Discord Client ID</label><input type="text" id="cfgDiscordClientId"></div>
+          <div class="form-group"><label for="cfgDiscordEnabled">สถานะปุ่มเข้าสู่ระบบ Discord</label><select id="cfgDiscordEnabled"><option value="true">เปิดใช้งาน</option><option value="false">ปิดใช้งานชั่วคราว</option></select></div>
+          <div class="form-group"><label for="cfgAnnouncementWebhookUrl">Discord Webhook URL (ประกาศ)</label><input type="url" id="cfgAnnouncementWebhookUrl"></div>
+          <div class="form-group"><label for="cfgChatWebhookUrl">Discord Webhook URL (แจ้งเตือนแชทส่วนตัว)</label><input type="url" id="cfgChatWebhookUrl" placeholder="เว้นว่างเพื่อใช้ Webhook ประกาศแทน"></div>
+          <div class="form-group"><label for="cfgRoleSyncEndpoint">Bot / Worker Endpoint URL</label><input type="url" id="cfgRoleSyncEndpoint"></div>
+          <div class="form-group"><label for="cfgRoleSyncSecret">API Secret / Bearer Token</label><input type="password" id="cfgRoleSyncSecret"></div>
+          <div class="form-group full-span"><label class="checkbox-label"><input type="checkbox" id="cfgAnnouncementWebhookEnabled">เปิดใช้งานส่งแจ้งเตือนประกาศ &amp; แชทเข้า Discord อัตโนมัติ</label></div>
+          <div class="form-group full-span"><label class="checkbox-label"><input type="checkbox" id="cfgRequireGuildForForm">บังคับให้สมาชิกต้องอยู่ในเซิร์ฟเวอร์ Discord ของโรงเรียนก่อนกรอกแบบฟอร์ม</label></div>
+          <div class="full-span" style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" type="submit">บันทึกการตั้งค่า Discord</button>
+            <button id="testWebhookBtn" class="btn btn-secondary btn-sm" type="button">ทดสอบส่ง Webhook</button>
+          </div>
+        </form>
+        <hr class="admin-divider">
+        <h3 style="margin-bottom: 12px; color: var(--accent-bright);">รายชื่อ Discord User ID ของแอดมิน</h3>
+        <form id="addAdminIdForm" class="admin-inline-form admin-id-form">
+          <input type="text" id="adminDiscordIdInput" placeholder="เพิ่ม Discord User ID ของแอดมิน" required>
+          <button class="btn btn-primary btn-sm" type="submit">+ เพิ่มแอดมิน</button>
+        </form>
+        <div id="adminDiscordIdList" class="admin-list"></div>
+      </div>
+
+      <div id="subtab-members" class="admin-panel glass-card">
+        <h3 style="margin-bottom: 12px; color: var(--accent-bright);">รายชื่อสมาชิกที่เข้าสู่ระบบ &amp; สถานะยศ</h3>
+        <div id="adminMembersList" class="admin-list"></div>
+      </div>
+
+      <div id="subtab-roles" class="admin-panel glass-card">
+        <h3 style="margin-bottom: 12px; color: var(--accent-bright);">เพิ่ม / แก้ไข / ลบยศ</h3>
+        <form id="roleEditorForm" class="admin-inline-form roles-form">
+          <input type="hidden" id="editingRoleId">
+          <input type="text" id="roleNameInput" placeholder="ชื่อยศ" required>
+          <input type="text" id="roleDiscordIdInput" placeholder="Discord Role ID" required>
+          <input type="color" id="roleColorInput" value="#f43f5e">
+          <button id="saveRoleBtn" class="btn btn-primary btn-sm" type="submit">+ เพิ่มยศ</button>
+          <button id="cancelEditRoleBtn" class="btn btn-secondary btn-sm hidden" type="button">ยกเลิกแก้</button>
+        </form>
+        <div id="adminRolesList" class="admin-list"></div>
+      </div>
+
+      <div id="subtab-announcements" class="admin-panel glass-card">
+        <form id="addAnnouncementForm" class="admin-inline-form announcements-form">
+          <input type="text" id="announcementDateInput" placeholder="วันที่" required>
+          <input type="text" id="announcementTitleInput" placeholder="หัวข้อประกาศ" required>
+          <input type="text" id="announcementDescInput" placeholder="เนื้อหาประกาศ" required>
+          <label class="btn btn-secondary btn-sm file-label-btn media-picker-btn">🖼 เลือกรูป<input type="file" id="announcementImageInput" accept="image/*" hidden></label>
+          <button class="btn btn-primary btn-sm" type="submit">+ ลงประกาศ</button>
+        </form>
+        <div id="announcementImagePreviewBar" class="upload-preview-bar hidden"><img id="announcementImagePreviewImg" src="" alt=""><span id="announcementImagePreviewName"></span><button type="button" id="clearAnnouncementImageBtn" class="btn btn-danger btn-sm">ลบรูป</button></div>
+        <div id="adminAnnouncementsList" class="admin-list"></div>
+
+        <hr class="admin-divider">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <h3 style="color:var(--accent-bright);">Announcement Webhook Log</h3>
+          <div style="display:flex; gap:8px;">
+            <button id="exportAnnouncementLogBtn" class="btn btn-secondary btn-sm" type="button">⬇ Export Announcement Log</button>
+            <button id="clearAnnouncementLogBtn" class="btn btn-danger btn-sm" type="button">ล้าง Announcement Log</button>
+          </div>
+        </div>
+        <div id="adminAnnouncementLogList" class="admin-list"></div>
+      </div>
+
+      <div id="subtab-submissions" class="admin-panel glass-card"><div id="adminSubmissionsList" class="admin-list"></div></div>
+
+      <div id="subtab-chats" class="admin-panel glass-card">
+        <div class="chat-admin-layout">
+          <div class="chat-threads-col"><h3 style="margin-bottom:10px; color:var(--accent-bright);">ห้องแชทสมาชิก</h3><div id="adminChatThreadsList" class="admin-list"></div></div>
+          <div class="chat-box">
+            <div id="adminChatActiveHeader" class="gate-status" style="margin-bottom:10px;">เลือกห้องแชทสมาชิกทางซ้าย</div>
+            <div id="adminChatMessages" class="chat-messages"></div>
+            <form id="adminChatReplyForm" class="chat-input-row">
+              <input type="text" id="adminChatReplyInput" placeholder="ตอบกลับสมาชิก..." required>
+              <button id="adminChatReplyBtn" class="btn btn-primary btn-sm" type="submit" disabled>ตอบกลับ</button>
+            </form>
+          </div>
+        </div>
+        <hr class="admin-divider">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <h3 style="color:var(--accent-bright);">Private Chat Log</h3>
+          <div style="display:flex; gap:8px;">
+            <button id="exportChatLogBtn" class="btn btn-secondary btn-sm" type="button">⬇ Export Chat Log</button>
+            <button id="clearChatLogBtn" class="btn btn-danger btn-sm" type="button">ล้าง Chat Log</button>
+          </div>
+        </div>
+        <div id="adminChatLogList" class="admin-list"></div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Floating Chat Widget (มุมขวาล่าง) -->
+  <div class="floating-chat-wrap" id="floatingChatWrap">
+    <div id="floatingChatDrawer" class="glass-card floating-chat-drawer hidden" role="dialog" aria-label="แชทส่วนตัวติดต่อแอดมิน">
+      <div class="floating-chat-header">
+        <div>
+          <strong>🎄 แชทส่วนตัวแอดมิน</strong>
+          <div id="memberChatGate" class="floating-chat-status">กรุณาเข้าสู่ระบบ Discord เพื่อเริ่มแชท</div>
+        </div>
+        <button id="closeFloatingChatBtn" class="icon-btn" type="button" title="ปิดหน้าต่างแชท">✕</button>
+      </div>
+      <div id="memberChatMessages" class="chat-messages floating-chat-messages"></div>
+      <form id="memberChatForm" class="chat-input-row">
+        <input type="text" id="memberChatInput" placeholder="พิมพ์ข้อความถึงแอดมิน..." required>
+        <button id="memberChatSendBtn" class="btn btn-primary btn-sm" type="submit">ส่ง</button>
+      </form>
+    </div>
+
+    <button id="floatingChatBtn" class="floating-chat-btn" type="button" aria-expanded="false" aria-controls="floatingChatDrawer" title="แชทส่วนตัวติดต่อแอดมิน">
+      <span>💬</span>
+      <span id="chatFloatBadge" class="pill-count hidden">0</span>
+    </button>
+  </div>
+
+  <!-- Mobile Bottom Nav -->
+  <nav class="mobile-bottom-nav" aria-label="เมนูมือถือ">
+    <button type="button" class="mobile-nav-btn active" data-mobile-tab="home">🎄<span>หน้าแรก</span></button>
+    <button type="button" class="mobile-nav-btn" data-mobile-tab="roleform">🎁<span>รับยศ</span></button>
+    <button type="button" class="mobile-nav-btn" data-mobile-tab="announcements">❄️<span>ประกาศ</span></button>
+  </nav>
+
+  <!-- โมดัลยืนยัน PIN แอดมินแบบ Vault -->
+  <div id="adminModal" class="modal-backdrop hidden">
+    <form id="adminPinForm" class="vault-modal holo-frame">
+      <div class="vault-header">
+        <span class="vault-tag">WINTER VAULT</span>
+        <h3>ADMIN VAULT</h3>
+        <p>ยืนยันรหัสผ่าน 4 หลักเพื่อปลดล็อกระบบจัดการหลังบ้าน</p>
+      </div>
+
+      <div class="pin-slots" id="pinSlots" aria-hidden="true">
+        <span class="pin-slot"></span><span class="pin-slot"></span><span class="pin-slot"></span><span class="pin-slot"></span>
+      </div>
+
+      <input type="password" id="adminPinInput" class="vault-pin-input" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="one-time-code" required>
+
+      <div class="pin-keypad" id="pinKeypad">
+        <button type="button" class="pin-key" data-pin="1">1</button><button type="button" class="pin-key" data-pin="2">2</button><button type="button" class="pin-key" data-pin="3">3</button>
+        <button type="button" class="pin-key" data-pin="4">4</button><button type="button" class="pin-key" data-pin="5">5</button><button type="button" class="pin-key" data-pin="6">6</button>
+        <button type="button" class="pin-key" data-pin="7">7</button><button type="button" class="pin-key" data-pin="8">8</button><button type="button" class="pin-key" data-pin="9">9</button>
+        <button type="button" class="pin-key pin-key-ghost" data-pin="clear">ล้าง</button><button type="button" class="pin-key" data-pin="0">0</button><button type="button" class="pin-key pin-key-ghost" data-pin="back">⌫</button>
+      </div>
+
+      <div class="modal-actions vault-actions">
+        <button type="button" id="cancelAdminModalBtn" class="btn btn-secondary btn-sm">ปิดหน้าต่าง</button>
+        <button type="submit" class="btn btn-primary btn-sm">ปลดล็อกระบบ →</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
