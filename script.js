@@ -165,16 +165,64 @@ function hasConfirmedSubmission(userId) {
   );
 }
 
+function mergeRemoteMembers(remoteMembers, totalMembers) {
+  if (Array.isArray(remoteMembers)) {
+    const byId = new Map((db.members || []).map((m) => [String(m.id), m]));
+    for (const remote of remoteMembers) {
+      if (!remote?.id) continue;
+      const id = String(remote.id);
+      byId.set(id, { ...(byId.get(id) || {}), ...remote, id });
+    }
+    db.members = Array.from(byId.values());
+  }
+  if (totalMembers !== undefined && totalMembers !== null) {
+    db.settings.stats.members = String(totalMembers);
+  }
+  localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
+}
+
+async function syncRemoteMembers({ forceAdminRender = false } = {}) {
+  const cfg = getDiscordConfig();
+  const endpoint = (cfg.roleSyncEndpoint || '').trim();
+  if (!endpoint) return;
+
+  const baseUrl = endpoint.replace(/\/+$/, '');
+  const getUrl = baseUrl.endsWith('/members') ? baseUrl : `${baseUrl}/members`;
+  const headers = {};
+  if (cfg.roleSyncSecret) headers.Authorization = `Bearer ${cfg.roleSyncSecret}`;
+
+  try {
+    const res = await fetch(getUrl, { cache: 'no-store', headers });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data?.ok) return;
+
+    mergeRemoteMembers(data.members, data.totalMembers ?? data.membersCount);
+    renderStatsCards({ animate: false });
+    if (isAdmin() || forceAdminRender) renderAdminMembers();
+    syncProfilePopover(currentDiscordUser);
+  } catch {}
+}
+
 function upsertMemberRecord(user) {
   if (!user?.id) return;
   const id = String(user.id);
   const displayName = user.global_name || user.username || `User ${id}`;
+  db.members = Array.isArray(db.members) ? db.members : [];
   const existing = db.members.find((m) => String(m.id) === id);
   if (existing) {
     existing.username = displayName;
     existing.avatar = user.avatar || existing.avatar || '';
+    existing.lastLoginAt = new Date().toISOString();
   } else {
-    db.members.push({ id, username: displayName, avatar: user.avatar || '', roleId: '' });
+    db.members.unshift({
+      id,
+      username: displayName,
+      avatar: user.avatar || '',
+      roleId: '',
+      joinedAt: new Date().toISOString(),
+      lastLoginAt: new Date().toISOString()
+    });
   }
   localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
 
@@ -184,14 +232,11 @@ function upsertMemberRecord(user) {
     username: displayName,
     avatar: user.avatar || ''
   })
-    .then(async (res) => {
+    .then((res) => {
       if (!res?.ok || !res.data) return;
-      const total = res.data.totalMembers ?? res.data.membersCount;
-      if (total !== undefined && total !== null) {
-        db.settings.stats.members = String(total);
-        localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
-        renderStatsCards({ animate: false });
-      }
+      mergeRemoteMembers(res.data.members, res.data.totalMembers ?? res.data.membersCount);
+      renderStatsCards({ animate: false });
+      if (isAdmin()) renderAdminMembers();
     })
     .catch(() => {});
 }
@@ -611,6 +656,8 @@ function switchTab(tab) {
   document.querySelectorAll('.mobile-nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.mobileTab === tab));
   tabPanels.forEach((p) => p.classList.toggle('active', p.id === `tab-${tab}`));
   if (tab === 'admin' && isAdmin()) {
+    renderAdminMembers();
+    syncRemoteMembers({ forceAdminRender: true });
     const targetUid = activeAdminChatUserId || Object.keys(db.chats || {})[0] || '';
     if (targetUid) { activeAdminChatUserId = targetUid; if (markThreadReadByAdmin(targetUid)) { localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db)); renderChatBadges(); renderMemberChat(); renderAdminChats(); } }
   }
@@ -710,7 +757,8 @@ function renderAdminDiscord() {
 
 function renderAdminMembers() {
   const listEl = document.getElementById('adminMembersList'); if (!listEl) return;
-  document.getElementById('memberCountBadge').textContent = db.members.length;
+  const badge = document.getElementById('memberCountBadge');
+  if (badge) badge.textContent = getDisplayMemberCount();
   listEl.innerHTML = db.members.map((m) => {
     const role = getRoleById(m.roleId); const isLocked = hasConfirmedSubmission(m.id);
     const roleOptions = [`<option value="">-- ยังไม่มียศ --</option>`].concat((db.roles || []).map((r) => `<option value="${escapeHtml(r.id)}" ${String(r.id) === String(m.roleId) ? 'selected' : ''}>${escapeHtml(r.name)}</option>`)).join('');
@@ -748,7 +796,16 @@ function renderAdmin() {
 function renderAll() { renderPublic(); renderAdmin(); bindSpotlight(); bindTiltCards(); }
 
 window.deleteItem = (collection, id) => { if (!isAdmin()) return; db[collection] = db[collection].filter((item) => item.id !== id); saveDb(); showToast('ลบข้อมูลเรียบร้อยแล้ว'); };
-window.assignMemberRole = async (memberId, roleId) => { if (!isAdmin()) return; const member = db.members.find((m) => String(m.id) === String(memberId)); if (!member) return; member.roleId = roleId; saveDb(); showToast(roleId ? 'อัปเดตยศในเว็บแล้ว' : 'ถอดยศในเว็บแล้ว'); applyDiscordUser(currentDiscordUser); };
+window.assignMemberRole = async (memberId, roleId) => {
+  if (!isAdmin()) return;
+  const member = db.members.find((m) => String(m.id) === String(memberId));
+  if (!member) return;
+  member.roleId = roleId;
+  saveDb();
+  await callBotEndpoint({ action: 'set_role', userId: String(memberId), roleId: String(roleId || '') });
+  showToast(roleId ? 'อัปเดตยศในเว็บแล้ว' : 'ถอดยศในเว็บแล้ว');
+  applyDiscordUser(currentDiscordUser);
+};
 window.unlockMemberForm = (memberId) => { if (!isAdmin()) return; db.submissions.forEach((s) => { if (String(s.userId) === String(memberId) && s.status === 'confirmed') s.allowResubmit = true; }); saveDb(); renderRoleFormGate(); showToast('ปลดล็อกให้สมาชิกกรอกแบบฟอร์มอีกครั้งแล้ว'); };
 window.startEditRole = (roleId) => { const role = getRoleById(roleId); if (!role) return; document.getElementById('editingRoleId').value = role.id; document.getElementById('roleNameInput').value = role.name; document.getElementById('roleDiscordIdInput').value = role.discordRoleId || ''; document.getElementById('roleColorInput').value = role.color || '#f43f5e'; document.getElementById('saveRoleBtn').textContent = 'บันทึกการแก้'; document.getElementById('cancelEditRoleBtn').classList.remove('hidden'); };
 document.getElementById('cancelEditRoleBtn')?.addEventListener('click', () => { document.getElementById('roleEditorForm').reset(); document.getElementById('editingRoleId').value = ''; document.getElementById('saveRoleBtn').textContent = '+ เพิ่มยศ'; document.getElementById('cancelEditRoleBtn').classList.add('hidden'); });
@@ -786,7 +843,7 @@ const clearAnnouncementImagePicker = bindImagePicker({ inputId: 'announcementIma
 
 document.getElementById('generalSettingsForm').addEventListener('submit', (e) => { e.preventDefault(); if (!isAdmin()) return; db.settings = { ...db.settings, brandName: cfgBrandName.value.trim(), inviteLink: cfgInviteLink.value.trim(), badge: cfgBadge.value.trim(), subtitle: cfgSubtitle.value.trim(), queueCapacity: Math.max(1, Number(cfgQueueCapacity.value) || 20), stats: { ...db.settings.stats, members: cfgStatMembers.value.trim(), online: cfgStatOnline.value.trim() } }; saveDb(); showToast('บันทึกการตั้งค่าหลักแล้ว'); });
 document.getElementById('discordWidgetForm').addEventListener('submit', async (e) => { e.preventDefault(); if (!isAdmin()) return; db.settings.stats = { ...db.settings.stats, guildId: cfgDiscordGuildId.value.trim() }; saveDb(); await syncDiscordWidgetStats({ animate: true, notifyOnFail: true }); showToast('บันทึก Server ID และซิงก์สถิติแล้ว'); });
-document.getElementById('discordSettingsForm').addEventListener('submit', (e) => {
+document.getElementById('discordSettingsForm').addEventListener('submit', async (e) => {
   e.preventDefault(); if (!isAdmin()) return;
   const rawClientId = cfgDiscordClientId.value.trim();
   const normalizedId = normalizeDiscordClientId(rawClientId);
@@ -803,6 +860,7 @@ document.getElementById('discordSettingsForm').addEventListener('submit', (e) =>
     requireGuildForForm: cfgRequireGuildForForm.checked
   };
   saveDb();
+  await syncRemoteMembers({ forceAdminRender: true });
   showToast(rawClientId && !normalizedId ? 'บันทึกแล้ว แต่ Client ID ต้องเป็นตัวเลข 15-22 หลักเท่านั้น' : 'บันทึกการตั้งค่า Discord แล้ว');
 });
 document.getElementById('addAdminIdForm').addEventListener('submit', (e) => { e.preventDefault(); if (!isAdmin()) return; const id = adminDiscordIdInput.value.trim(); if (!id) return; const cfg = getDiscordConfig(); if (!cfg.adminIds.includes(id)) { cfg.adminIds.push(id); db.discord = cfg; saveDb(); showToast('เพิ่ม Discord ID แอดมินแล้ว'); } e.target.reset(); });
@@ -828,6 +886,7 @@ document.getElementById('roleRequestForm').addEventListener('submit', (e) => {
 document.querySelectorAll('.subtab-btn').forEach((btn) => btn.addEventListener('click', () => {
   document.querySelectorAll('.subtab-btn').forEach((b) => b.classList.remove('active')); document.querySelectorAll('.admin-panel').forEach((p) => p.classList.remove('active'));
   btn.classList.add('active'); const subtab = btn.dataset.subtab; document.getElementById(`subtab-${subtab}`).classList.add('active');
+  if (subtab === 'members' && isAdmin()) { renderAdminMembers(); syncRemoteMembers({ forceAdminRender: true }); }
   if (subtab === 'chats' && isAdmin()) { const uid = activeAdminChatUserId || Object.keys(db.chats || {})[0] || ''; if (uid) { activeAdminChatUserId = uid; if (markThreadReadByAdmin(uid)) saveDb(); } }
 }));
 document.getElementById('exportJsonBtn').addEventListener('click', () => { const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'looney-school-backup.json'; a.click(); showToast('ดาวน์โหลดไฟล์สำรอง JSON แล้ว'); });
@@ -911,6 +970,7 @@ window.addEventListener('load', async () => {
   renderAll();
   syncAdminUI();
   await handleDiscordCallback();
+  await syncRemoteMembers();
   await syncDiscordWidgetStats({ animate: false });
 });
 window.addEventListener('resize', () => moveIndicator(document.querySelector('.nav-item.active')));
