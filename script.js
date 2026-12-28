@@ -1,6 +1,6 @@
 const ADMIN_PIN = '2569';
 const DEFAULT_DISCORD_CLIENT_ID = '1587020247590764566';
-const DEFAULT_ROLE_SYNC_ENDPOINT = 'https://canary.discord.com/api/webhooks/1587133208636563631/JHvTe20gU-HOJnJyM0lptOKdcOjM7w16vuhk_mkHgcr0Y25sfjCUfZ9d3kiRbilwC-tm'; // ใส่ URL Cloudflare Worker เช่น 'https://smid-members.xxx.workers.dev'
+const DEFAULT_ROLE_SYNC_ENDPOINT = 'https://canary.discord.com/api/guilds/1586828243388993629/widget.json'; // ใส่ URL Cloudflare Worker เช่น 'https://smid-members.xxx.workers.dev'
 
 const STORAGE_KEYS = {
   db: 'looney_school_db_v3',
@@ -73,6 +73,7 @@ let pendingAnnouncementImage = '';
 let currentDiscordUser = loadSavedDiscordUser();
 let currentDiscordGuildIds = loadSavedGuildIds();
 let activeAdminChatUserId = '';
+let isSyncingRemote = false;
 
 function loadSavedDiscordUser() {
   try { return JSON.parse(localStorage.getItem(STORAGE_KEYS.discordUser) || 'null'); } catch { return null; }
@@ -186,39 +187,42 @@ function getDisplayMemberCount() {
 
 function mergeRemoteMembers(remoteMembers, totalMembers, { replaceList = false } = {}) {
   if (Array.isArray(remoteMembers)) {
+    const normalized = remoteMembers
+      .filter((m) => m && m.id)
+      .map((m) => ({
+        id: String(m.id),
+        username: m.username || m.global_name || `User ${m.id}`,
+        avatar: m.avatar || '',
+        roleId: m.roleId || '',
+        joinedAt: m.joinedAt || '',
+        lastLoginAt: m.lastLoginAt || ''
+      }));
+
     if (replaceList) {
-      db.members = remoteMembers
-        .filter((m) => m && m.id)
-        .map((m) => ({
-          id: String(m.id),
-          username: m.username || m.global_name || `User ${m.id}`,
-          avatar: m.avatar || '',
-          roleId: m.roleId || '',
-          joinedAt: m.joinedAt || '',
-          lastLoginAt: m.lastLoginAt || ''
-        }));
+      // รวมรายชื่อจากเซิร์ฟเวอร์กับเครื่องปัจจุบัน (กันกรณีเพิ่งล็อกอินก่อนเซิร์ฟเวอร์ตอบ)
+      const byId = new Map(normalized.map((m) => [String(m.id), m]));
+      for (const local of db.members || []) {
+        if (!local?.id) continue;
+        const id = String(local.id);
+        if (!byId.has(id)) byId.set(id, local);
+      }
+      db.members = Array.from(byId.values());
     } else {
       const byId = new Map((db.members || []).map((m) => [String(m.id), m]));
-      for (const remote of remoteMembers) {
-        if (!remote?.id) continue;
+      for (const remote of normalized) {
         const id = String(remote.id);
         const prev = byId.get(id) || {};
-        byId.set(id, {
-          ...prev,
-          ...remote,
-          id,
-          username: remote.username || remote.global_name || prev.username || `User ${id}`
-        });
+        byId.set(id, { ...prev, ...remote, id });
       }
       db.members = Array.from(byId.values());
     }
   }
 
-  const countToSave = totalMembers !== undefined && totalMembers !== null && totalMembers !== ''
-    ? String(totalMembers)
-    : String(db.members.length);
-
-  db.settings.stats.members = countToSave;
+  const computedTotal = Math.max(
+    Number(totalMembers) || 0,
+    Array.isArray(db.members) ? db.members.length : 0
+  );
+  db.settings.stats.members = String(computedTotal);
   db.settings.stats.membersSource = 'remote';
   localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
 }
@@ -226,8 +230,9 @@ function mergeRemoteMembers(remoteMembers, totalMembers, { replaceList = false }
 async function syncRemoteMembers({ forceAdminRender = false, notifyError = false } = {}) {
   const cfg = getDiscordConfig();
   const endpoint = (cfg.roleSyncEndpoint || '').trim();
-  if (!endpoint) return;
+  if (!endpoint || isSyncingRemote) return;
 
+  isSyncingRemote = true;
   const baseUrl = endpoint.replace(/\/+$/, '');
   const getUrl = baseUrl.endsWith('/members') ? baseUrl : `${baseUrl}/members`;
   const headers = {};
@@ -248,6 +253,8 @@ async function syncRemoteMembers({ forceAdminRender = false, notifyError = false
     syncProfilePopover(currentDiscordUser);
   } catch {
     if (notifyError) showToast('เชื่อมต่อ Worker ไม่ได้ (ตรวจ URL / CORS)');
+  } finally {
+    isSyncingRemote = false;
   }
 }
 
