@@ -15,7 +15,7 @@ const DEFAULT_DB = {
     badge: 'เปิดรับสมัครนักเรียนรุ่นใหม่แล้ว',
     subtitle: 'คอมมูนิตี้และโรงเรียนสุดอบอุ่น บรรยากาศสบายตา ระบบครบครัน พร้อมกิจกรรมใหม่ ๆ ทุกสัปดาห์',
     queueCapacity: 20,
-    stats: { members: '0', online: '0', guildId: '1586828243388993629' }
+    stats: { members: '0', online: '0', guildId: '1586828243388993629', membersSource: 'local' }
   },
   discord: {
     enabled: true,
@@ -165,23 +165,54 @@ function hasConfirmedSubmission(userId) {
   );
 }
 
+function getDisplayMemberCount() {
+  const stats = db.settings.stats || {};
+  const localCount = Array.isArray(db.members) ? db.members.length : 0;
+  const manualRaw = String(stats.members ?? '').trim();
+  const manualNum = Number(manualRaw.replace(/[^\d.-]/g, ''));
+
+  if (localCount > 0) {
+    if (!Number.isNaN(manualNum) && manualNum > localCount && stats.membersSource === 'remote') {
+      return String(manualNum);
+    }
+    return String(localCount);
+  }
+  return Number.isNaN(manualNum) ? '0' : String(manualNum);
+}
+
 function mergeRemoteMembers(remoteMembers, totalMembers) {
+  let changed = false;
   if (Array.isArray(remoteMembers)) {
     const byId = new Map((db.members || []).map((m) => [String(m.id), m]));
     for (const remote of remoteMembers) {
       if (!remote?.id) continue;
       const id = String(remote.id);
-      byId.set(id, { ...(byId.get(id) || {}), ...remote, id });
+      const prev = byId.get(id) || {};
+      byId.set(id, {
+        ...prev,
+        ...remote,
+        id,
+        username: remote.username || remote.global_name || prev.username || `User ${id}`
+      });
+      changed = true;
     }
     db.members = Array.from(byId.values());
   }
-  if (totalMembers !== undefined && totalMembers !== null) {
+
+  if (totalMembers !== undefined && totalMembers !== null && totalMembers !== '') {
     db.settings.stats.members = String(totalMembers);
+    db.settings.stats.membersSource = 'remote';
+    changed = true;
+  } else if (changed) {
+    db.settings.stats.members = String(db.members.length);
   }
-  localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
+
+  if (changed) {
+    localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
+  }
 }
 
-async function syncRemoteMembers({ forceAdminRender = false } = {}) {
+async function syncRemoteMembers({ forceAdminRender = false, notifyError = false } = {}) {
   const cfg = getDiscordConfig();
   const endpoint = (cfg.roleSyncEndpoint || '').trim();
   if (!endpoint) return;
@@ -193,7 +224,10 @@ async function syncRemoteMembers({ forceAdminRender = false } = {}) {
 
   try {
     const res = await fetch(getUrl, { cache: 'no-store', headers });
-    if (!res.ok) return;
+    if (!res.ok) {
+      if (notifyError) showToast(`ดึงรายชื่อสมาชิกไม่สำเร็จ (HTTP ${res.status})`);
+      return;
+    }
     const data = await res.json();
     if (!data?.ok) return;
 
@@ -201,7 +235,9 @@ async function syncRemoteMembers({ forceAdminRender = false } = {}) {
     renderStatsCards({ animate: false });
     if (isAdmin() || forceAdminRender) renderAdminMembers();
     syncProfilePopover(currentDiscordUser);
-  } catch {}
+  } catch {
+    if (notifyError) showToast('เชื่อมต่อ Endpoint สมาชิกไม่ได้ (ตรวจ CORS / URL)');
+  }
 }
 
 function upsertMemberRecord(user) {
@@ -209,6 +245,7 @@ function upsertMemberRecord(user) {
   const id = String(user.id);
   const displayName = user.global_name || user.username || `User ${id}`;
   db.members = Array.isArray(db.members) ? db.members : [];
+
   const existing = db.members.find((m) => String(m.id) === id);
   if (existing) {
     existing.username = displayName;
@@ -224,7 +261,11 @@ function upsertMemberRecord(user) {
       lastLoginAt: new Date().toISOString()
     });
   }
+
+  db.settings.stats.members = String(db.members.length);
   localStorage.setItem(STORAGE_KEYS.db, JSON.stringify(db));
+  renderStatsCards({ animate: false });
+  if (isAdmin()) renderAdminMembers();
 
   callBotEndpoint({
     action: 'member_login',
@@ -613,16 +654,6 @@ function animateStatValue(el, targetText) {
   requestAnimationFrame(step);
 }
 
-function getDisplayMemberCount() {
-  const stats = db.settings.stats || {};
-  const localCount = Array.isArray(db.members) ? db.members.length : 0;
-  const manualNum = Number(String(stats.members ?? '0').replace(/[^\d.-]/g, ''));
-  if (!Number.isNaN(manualNum) && manualNum > localCount) {
-    return String(manualNum);
-  }
-  return String(localCount);
-}
-
 function renderStatsCards({ animate = false } = {}) {
   const stats = db.settings.stats || {};
   const memberCount = getDisplayMemberCount();
@@ -756,14 +787,39 @@ function renderAdminDiscord() {
 }
 
 function renderAdminMembers() {
-  const listEl = document.getElementById('adminMembersList'); if (!listEl) return;
+  const listEl = document.getElementById('adminMembersList');
+  if (!listEl) return;
   const badge = document.getElementById('memberCountBadge');
   if (badge) badge.textContent = getDisplayMemberCount();
-  listEl.innerHTML = db.members.map((m) => {
-    const role = getRoleById(m.roleId); const isLocked = hasConfirmedSubmission(m.id);
-    const roleOptions = [`<option value="">-- ยังไม่มียศ --</option>`].concat((db.roles || []).map((r) => `<option value="${escapeHtml(r.id)}" ${String(r.id) === String(m.roleId) ? 'selected' : ''}>${escapeHtml(r.name)}</option>`)).join('');
-    return `<div class="admin-row"><div><strong>${escapeHtml(m.username || m.id)}</strong> <code>${escapeHtml(m.id)}</code> <span class="status-pill ${role ? 'status-confirmed' : 'status-pending'}">${role ? `รับยศแล้ว: ${escapeHtml(role.name)}` : 'ยังไม่รับยศ'}</span> <span class="status-pill ${isLocked ? 'status-cancelled' : 'status-confirmed'}">${isLocked ? 'ล็อกฟอร์มแล้ว' : 'กรอกฟอร์มได้'}</span></div><div class="admin-row-actions"><select class="role-assign-select" onchange="assignMemberRole('${escapeHtml(m.id)}', this.value)">${roleOptions}</select>${isLocked ? `<button class="btn btn-secondary btn-sm" onclick="unlockMemberForm('${escapeHtml(m.id)}')">ปลดล็อกให้กรอกใหม่</button>` : ''}</div></div>`;
+
+  const cfg = getDiscordConfig();
+  const endpointHint = (cfg.roleSyncEndpoint || '').trim()
+    ? ''
+    : '<div class="role-gate-banner">⚠️ ยังไม่ได้ตั้งค่า Bot / Worker Endpoint URL ในแท็บ "ตั้งค่า Discord" — ตอนนี้รายชื่อจะเห็นเฉพาะคนที่ล็อกอินในเครื่องนี้เท่านั้น</div>';
+
+  const rowsHtml = (db.members || []).map((m) => {
+    const role = getRoleById(m.roleId);
+    const isLocked = hasConfirmedSubmission(m.id);
+    const roleOptions = [`<option value="">-- ยังไม่มียศ --</option>`]
+      .concat((db.roles || []).map((r) => `<option value="${escapeHtml(r.id)}" ${String(r.id) === String(m.roleId) ? 'selected' : ''}>${escapeHtml(r.name)}</option>`))
+      .join('');
+    return `
+      <div class="admin-row">
+        <div class="member-info">
+          <strong>${escapeHtml(m.username || m.id)}</strong>
+          <code>${escapeHtml(m.id)}</code>
+          <span class="status-pill ${role ? 'status-confirmed' : 'status-pending'}">${role ? `รับยศแล้ว: ${escapeHtml(role.name)}` : 'ยังไม่รับยศ'}</span>
+          <span class="status-pill ${isLocked ? 'status-cancelled' : 'status-confirmed'}">${isLocked ? 'ล็อกฟอร์มแล้ว' : 'กรอกฟอร์มได้'}</span>
+        </div>
+        <div class="admin-row-actions">
+          <select class="role-assign-select" onchange="assignMemberRole('${escapeHtml(m.id)}', this.value)">${roleOptions}</select>
+          ${isLocked ? `<button class="btn btn-secondary btn-sm" onclick="unlockMemberForm('${escapeHtml(m.id)}')">ปลดล็อกให้กรอกใหม่</button>` : ''}
+        </div>
+      </div>
+    `;
   }).join('') || '<p class="shop-desc">ยังไม่มีสมาชิกที่เข้าสู่ระบบ</p>';
+
+  listEl.innerHTML = endpointHint + rowsHtml;
 }
 
 function renderAdminRoles() {
@@ -809,7 +865,7 @@ window.assignMemberRole = async (memberId, roleId) => {
 window.unlockMemberForm = (memberId) => { if (!isAdmin()) return; db.submissions.forEach((s) => { if (String(s.userId) === String(memberId) && s.status === 'confirmed') s.allowResubmit = true; }); saveDb(); renderRoleFormGate(); showToast('ปลดล็อกให้สมาชิกกรอกแบบฟอร์มอีกครั้งแล้ว'); };
 window.startEditRole = (roleId) => { const role = getRoleById(roleId); if (!role) return; document.getElementById('editingRoleId').value = role.id; document.getElementById('roleNameInput').value = role.name; document.getElementById('roleDiscordIdInput').value = role.discordRoleId || ''; document.getElementById('roleColorInput').value = role.color || '#f43f5e'; document.getElementById('saveRoleBtn').textContent = 'บันทึกการแก้'; document.getElementById('cancelEditRoleBtn').classList.remove('hidden'); };
 document.getElementById('cancelEditRoleBtn')?.addEventListener('click', () => { document.getElementById('roleEditorForm').reset(); document.getElementById('editingRoleId').value = ''; document.getElementById('saveRoleBtn').textContent = '+ เพิ่มยศ'; document.getElementById('cancelEditRoleBtn').classList.add('hidden'); });
-window.deleteRole = (roleId) => { if (!isAdmin()) return; db.roles = db.roles.filter((r) => String(r.id) !== roleId); db.members.forEach((m) => { if (String(m.roleId) === String(roleId)) m.roleId = ''; }); saveDb(); showToast('ลบยศเรียบร้อยแล้ว'); applyDiscordUser(currentDiscordUser); };
+window.deleteRole = (roleId) => { if (!isAdmin()) return; db.roles = db.roles.filter((r) => String(r.id) !== roleId); db.members.forEach((m) => { if (String(m.roleId) === roleId) m.roleId = ''; }); saveDb(); showToast('ลบยศเรียบร้อยแล้ว'); applyDiscordUser(currentDiscordUser); };
 
 document.getElementById('roleEditorForm').addEventListener('submit', (e) => {
   e.preventDefault(); if (!isAdmin()) return;
@@ -841,7 +897,7 @@ function bindImagePicker({ inputId, previewBarId, previewImgId, previewNameId, c
 }
 const clearAnnouncementImagePicker = bindImagePicker({ inputId: 'announcementImageInput', previewBarId: 'announcementImagePreviewBar', previewImgId: 'announcementImagePreviewImg', previewNameId: 'announcementImagePreviewName', clearBtnId: 'clearAnnouncementImageBtn', onChange: (v) => { pendingAnnouncementImage = v; } });
 
-document.getElementById('generalSettingsForm').addEventListener('submit', (e) => { e.preventDefault(); if (!isAdmin()) return; db.settings = { ...db.settings, brandName: cfgBrandName.value.trim(), inviteLink: cfgInviteLink.value.trim(), badge: cfgBadge.value.trim(), subtitle: cfgSubtitle.value.trim(), queueCapacity: Math.max(1, Number(cfgQueueCapacity.value) || 20), stats: { ...db.settings.stats, members: cfgStatMembers.value.trim(), online: cfgStatOnline.value.trim() } }; saveDb(); showToast('บันทึกการตั้งค่าหลักแล้ว'); });
+document.getElementById('generalSettingsForm').addEventListener('submit', (e) => { e.preventDefault(); if (!isAdmin()) return; db.settings = { ...db.settings, brandName: cfgBrandName.value.trim(), inviteLink: cfgInviteLink.value.trim(), badge: cfgBadge.value.trim(), subtitle: cfgSubtitle.value.trim(), queueCapacity: Math.max(1, Number(cfgQueueCapacity.value) || 20), stats: { ...db.settings.stats, members: cfgStatMembers.value.trim(), online: cfgStatOnline.value.trim(), membersSource: 'manual' } }; saveDb(); showToast('บันทึกการตั้งค่าหลักแล้ว'); });
 document.getElementById('discordWidgetForm').addEventListener('submit', async (e) => { e.preventDefault(); if (!isAdmin()) return; db.settings.stats = { ...db.settings.stats, guildId: cfgDiscordGuildId.value.trim() }; saveDb(); await syncDiscordWidgetStats({ animate: true, notifyOnFail: true }); showToast('บันทึก Server ID และซิงก์สถิติแล้ว'); });
 document.getElementById('discordSettingsForm').addEventListener('submit', async (e) => {
   e.preventDefault(); if (!isAdmin()) return;
@@ -860,7 +916,7 @@ document.getElementById('discordSettingsForm').addEventListener('submit', async 
     requireGuildForForm: cfgRequireGuildForForm.checked
   };
   saveDb();
-  await syncRemoteMembers({ forceAdminRender: true });
+  await syncRemoteMembers({ forceAdminRender: true, notifyError: true });
   showToast(rawClientId && !normalizedId ? 'บันทึกแล้ว แต่ Client ID ต้องเป็นตัวเลข 15-22 หลักเท่านั้น' : 'บันทึกการตั้งค่า Discord แล้ว');
 });
 document.getElementById('addAdminIdForm').addEventListener('submit', (e) => { e.preventDefault(); if (!isAdmin()) return; const id = adminDiscordIdInput.value.trim(); if (!id) return; const cfg = getDiscordConfig(); if (!cfg.adminIds.includes(id)) { cfg.adminIds.push(id); db.discord = cfg; saveDb(); showToast('เพิ่ม Discord ID แอดมินแล้ว'); } e.target.reset(); });
