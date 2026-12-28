@@ -364,35 +364,62 @@
 
   <!-- Member Auth Modal (Login / Register) -->
 <div id="memberAuthModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-  <div class="glass-card vault-modal" style="max-width:440px;width:100%;">
-    <div style="display:flex;gap:8px;margin-bottom:14px;">
-      <button type="button" id="authTabLoginBtn" class="btn btn-primary btn-sm" style="flex:1;">เข้าสู่ระบบ</button>
-      <button type="button" id="authTabRegisterBtn" class="btn btn-secondary btn-sm" style="flex:1;">สมัครสมาชิก</button>
+  <div class="glass-card vault-modal snow-auth-modal">
+    <div id="snowAuthLayer" class="snow-modal-layer" aria-hidden="true"></div>
+
+    <div class="snow-auth-content">
+      <div class="snow-auth-header">
+        <span class="snow-auth-pill">❄ SMID TH WINTER AUTH</span>
+        <h3 id="snowAuthTitle" class="snow-auth-title">เข้าสู่ระบบสมาชิก</h3>
+      </div>
+
+      <div class="snow-auth-tabs">
+        <button type="button" id="authTabLoginBtn" class="btn snow-tab-btn is-active">เข้าสู่ระบบ</button>
+        <button type="button" id="authTabRegisterBtn" class="btn snow-tab-btn">สมัครสมาชิก</button>
+      </div>
+
+      <form id="memberLoginForm" class="snow-auth-form">
+        <div class="snow-form-grid-2">
+          <div class="snow-field">
+            <input type="text" id="loginDiscordName" placeholder="ชื่อในดิส" required>
+          </div>
+          <div class="snow-field">
+            <input type="password" id="loginPassword" placeholder="รหัสผ่าน" required>
+          </div>
+        </div>
+        <div class="snow-auth-actions">
+          <button type="button" id="closeMemberAuthBtn" class="btn btn-secondary snow-btn-cancel">ปิด</button>
+          <button type="submit" class="btn btn-primary snow-btn-submit">เข้าสู่ระบบ</button>
+        </div>
+      </form>
+
+      <form id="memberRegisterForm" class="snow-auth-form hidden">
+        <div class="snow-form-grid-2">
+          <div class="snow-field">
+            <input type="text" id="regDiscordName" placeholder="ชื่อในดิส" required>
+          </div>
+          <div class="snow-field">
+            <input type="text" id="regGameName" placeholder="ชื่อในเกม" required>
+          </div>
+          <div class="snow-field">
+            <input type="email" id="regEmail" placeholder="อีเมล" required>
+          </div>
+          <div class="snow-field">
+            <input type="password" id="regPassword" placeholder="รหัสผ่าน" required>
+          </div>
+        </div>
+        <div class="snow-field">
+          <input type="password" id="regConfirmPassword" placeholder="รหัสผ่านยืนยัน" required>
+        </div>
+        <div class="snow-auth-actions">
+          <button type="button" id="closeMemberAuthBtn2" class="btn btn-secondary snow-btn-cancel">ปิด</button>
+          <button type="submit" class="btn btn-primary snow-btn-submit">สมัครสมาชิก</button>
+        </div>
+      </form>
     </div>
-
-    <form id="memberLoginForm" class="stack-form">
-      <input type="text" id="loginDiscordName" placeholder="ชื่อในดิส" required>
-      <input type="password" id="loginPassword" placeholder="รหัสผ่าน" required>
-      <div class="modal-actions">
-        <button type="button" id="closeMemberAuthBtn" class="btn btn-secondary">ปิด</button>
-        <button type="submit" class="btn btn-primary">เข้าสู่ระบบ</button>
-      </div>
-    </form>
-
-    <form id="memberRegisterForm" class="stack-form hidden">
-      <input type="text" id="regDiscordName" placeholder="ชื่อในดิส" required>
-      <input type="text" id="regGameName" placeholder="ชื่อในเกม" required>
-      <input type="email" id="regEmail" placeholder="อีเมล" required>
-      <input type="password" id="regPassword" placeholder="รหัสผ่าน" required>
-      <input type="password" id="regConfirmPassword" placeholder="รหัสผ่านยืนยัน" required>
-      <div class="modal-actions">
-        <button type="button" id="closeMemberAuthBtn2" class="btn btn-secondary">ปิด</button>
-        <button type="submit" class="btn btn-primary">สมัครสมาชิก</button>
-      </div>
-    </form>
   </div>
 </div>
-
+  
   <script src="script.js"></script>
 </body>
 </html>
